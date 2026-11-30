@@ -1,0 +1,14 @@
+// Admin prompts ask a wheel member for their own password.
+//
+// polkit's default rule (50-default.rules) offers every member of wheel as an identity that
+// can authorize, and the qs shell's agent starts on the first one offered, which may be
+// someone else's account. Switching identities in the agent counts as a failed login, so
+// instead the list is narrowed here: a requester in wheel is the only identity offered.
+// Anyone else falls through to the default rule.
+//
+// Not stowed: install with
+//   sudo install -Dm644 system/polkit-1/rules.d/49-admin-self.rules /etc/polkit-1/rules.d/49-admin-self.rules
+polkit.addAdminRule(function (action, subject) {
+  if (subject.isInGroup("wheel"))
+    return ["unix-user:" + subject.user];
+});

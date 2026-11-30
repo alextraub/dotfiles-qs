@@ -1,0 +1,2 @@
+# Symlink to quickshell's generated qmlls config (machine-specific, see .stow-local-ignore)
+.config/quickshell/.qmlls.ini

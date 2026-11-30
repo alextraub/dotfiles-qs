@@ -1,0 +1,71 @@
+# qs dependencies
+
+Stowing this package links `~/.config/quickshell/{shell.qml,modules,components,services,theme}`. Install the following first.
+
+This module is the desktop shell, built with Quickshell. `shell.qml` is the entry point; each feature is a folder under `modules/` that it loads. So far that is `modules/bar/`, one floating island per screen holding the Hyprland workspaces and the time (it opens into a card with a large clock, the date and what's playing on hover), `modules/osd/`, the volume or brightness level the island turns into when either changes, `modules/notifications/`, the card it turns into when a notification arrives, and `modules/polkit/`, the password prompt it turns into when an app asks for elevated rights. Design tokens (colors, spacing, type, motion) live in `theme/Theme.qml`, `components/` holds small building blocks shared across modules (text on the type scale, icons, and the spring and fade animations), and `services/` holds state and actions shared across modules, such as the Hyprland options the shell lays itself out around, the audio volume, monitor brightness, notifications (`services/Notifications.qml` is the notification server), polkit requests (`services/Polkit.qml` is the authentication agent) and the current media player (also reachable over IPC as `qs ipc call media togglePlaying|next|previous`, which the `hyprland` module binds to the media keys). The `hyprland` module starts the shell and points it at this repo's files; see [After stowing](#after-stowing).
+
+## Required
+
+| Dependency | Why | Install docs |
+|---|---|---|
+| Quickshell | Runs the shell. Tested on 0.3.2 | https://quickshell.org/docs/ |
+| Hyprland >= 0.55 and the `hyprland` module | Workspaces come from Quickshell's Hyprland integration. Clicking a workspace sends `hl.dsp.focus(...)`, the Lua-config dispatch syntax from 0.55. `services/HyprlandInstance.qml` reads `general:gaps_out` with `hyprctl` at startup and after every `hyprctl reload`, so the space the shell reserves at the top of the screen stays right. The `hyprland` module's `modules/env.lua` sets `QS_CONFIG_PATH` and its `modules/autostarts.lua` runs `qs -d` | https://wiki.hypr.land/Getting-Started/Installation/ |
+| Adwaita Sans (`adwaita-fonts`) | `fontDisplay` / `fontBody` in `theme/Theme.qml`. Without it Qt falls back to another sans and the clock's metrics change | https://gitlab.gnome.org/GNOME/adwaita-fonts |
+| Material Symbols Rounded, variable (`ttf-material-symbols-variable`, AUR) | `components/Icon.qml` draws icons from it by name (`fontIcon` in `theme/Theme.qml`). The variable version is needed for the fill, weight and optical-size axes. Without it icons render as their names in plain text | https://github.com/google/material-design-icons |
+| PipeWire and WirePlumber | `services/Audio.qml` reads the default output's volume and mute state through Quickshell's PipeWire integration, for the volume OSD | https://pipewire.org/ |
+
+Install commands (copied from the linked docs for convenience; if they disagree, the linked docs win):
+
+```sh
+# Arch / CachyOS
+sudo pacman -S --needed quickshell adwaita-fonts pipewire wireplumber
+paru -S --needed ttf-material-symbols-variable   # AUR (any AUR helper)
+```
+
+The shell is the notification daemon: it takes the `org.freedesktop.Notifications` name on D-Bus. Another daemon (mako, dunst, swaync) can't run alongside it, and an installed one may still be started by D-Bus activation if something notifies before the shell is up, so uninstall it.
+
+The shell is also the polkit authentication agent. Only one agent registers per session, so another one (hyprpolkitagent, polkit-gnome) must not be started; whichever registers first answers every request.
+
+When several accounts can authorize (by default every member of `wheel`), polkit offers all of them and the agent asks for the first one's password, which may not be yours. Switching identities in the agent counts as a failed login in Quickshell 0.3.2, so the choice is made in polkit instead: `system/polkit-1/rules.d/49-admin-self.rules` makes polkit offer only the requester when they are in `wheel`. It is not stowed; install it with
+
+```sh
+sudo install -Dm644 system/polkit-1/rules.d/49-admin-self.rules /etc/polkit-1/rules.d/49-admin-self.rules
+```
+
+## Optional
+
+| Dependency | Why | Install docs |
+|---|---|---|
+| qt6-declarative (`qmlls6`) | `scripts/lint` runs the QML language server over every file, the same check the editor shows. The `nvim` module uses the same server | https://doc.qt.io/qt-6/qtqml-tooling-qmlls.html |
+| ddcutil and the `i2c-dev` kernel module | Monitor brightness: `services/Brightness.qml` finds monitors with `ddcutil detect` and reads and sets brightness over DDC/CI. ddcutil's udev rule gives the logged-in user access to the monitors' I2C devices, so no group is needed. The monitor must have DDC/CI turned on in its own menu. The `hyprland` module binds the keys (`qs ipc call brightness adjust <percent>`). Without it the brightness keys do nothing | https://www.ddcutil.com/ |
+| pywal16 and the theming repo's `wal` package | Colors: `theme/Theme.qml` watches `~/.cache/wal/colors.json`, so every `wal` run restyles the shell live, with no hook needed. Without it the shell uses built-in colors | https://github.com/eylles/pywal16 |
+
+## Verify
+
+```sh
+qs --version   # tested on 0.3.2
+for c in qs hyprctl; do command -v "$c" >/dev/null && echo "$c ok" || echo "$c MISSING"; done
+fc-list | grep -q AdwaitaSans && echo "adwaita-fonts ok" || echo "adwaita-fonts MISSING"
+fc-list | grep -q "Material Symbols Rounded" && echo "material symbols ok" || echo "material symbols MISSING"
+wpctl get-volume @DEFAULT_AUDIO_SINK@   # prints the volume when PipeWire is running
+ddcutil detect --terse                  # optional: lists each monitor that answers DDC/CI
+```
+
+## After stowing
+
+- Quickshell runs from the real files in this repo, not the links in `~/.config/quickshell`. Its hot reload misses editor saves (write to a temp file, then rename) made through per-file links, so the `hyprland` module's `modules/env.lua` follows the link and sets `QS_CONFIG_PATH` to this folder. Every `qs` command reads it, including `qs kill` and `qs ipc`. Terminals opened before that change don't have it: open a new one.
+- For the QML language server, create an empty `.config/quickshell/.qmlls.ini` here. Quickshell only manages that file when it already exists, and replaces it with a link to its generated config on the next start. It is gitignored and never stowed.
+- To check every QML file the way the editor does, run `scripts/lint` (from anywhere). It prints each warning as `file:line:column: message` and exits non-zero if there are any. `scripts/` is never stowed.
+- For brightness, load `i2c-dev` now and at every boot (once per machine, outside the repo):
+
+  ```sh
+  sudo pacman -S --needed ddcutil
+  sudo modprobe i2c-dev
+  echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf
+  ```
+
+- In a running session, start or restart the shell with:
+
+  ```sh
+  qs kill; qs -d
+  ```

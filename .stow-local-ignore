@@ -1,0 +1,27 @@
+# Stow's default ignore list (a .stow-local-ignore replaces it, so it is repeated here)
+RCS
+.+,v
+CVS
+\.\#.+
+\.cvsignore
+\.svn
+_darcs
+\.hg
+\.git
+\.gitignore
+\.gitmodules
+.+~
+\#.*\#
+^/README.*
+^/LICENSE.*
+^/COPYING
+
+# Quickshell runs from the real files here (QS_CONFIG_PATH, set in Hyprland's env.lua), so it
+# writes its generated .qmlls.ini (an absolute symlink into /run) into this folder. Never link it.
+\.qmlls\.ini
+
+# Repo tools (scripts/lint), never linked
+^/scripts
+
+# System files, installed by hand (see DEPENDENCIES.md), never linked
+^/system
