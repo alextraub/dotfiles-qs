@@ -1,6 +1,6 @@
 # qs dependencies
 
-Stowing this package links `~/.config/quickshell/{shell.qml,modules,components,services,theme}`. Install the following first.
+Stowing this package links `~/.config/quickshell/{shell.qml,modules,components,services,theme}`, plus a pywal16 template and hook: `~/.config/wal/templates/quickshell-colors.json` and `~/.config/wal/post-wal.d/00-quickshell.sh`. Install the following first.
 
 This module is the desktop shell, built with Quickshell. `shell.qml` is the entry point; each feature is a folder under `modules/` that it loads. So far that is `modules/bar/`, one floating island per screen holding the Hyprland workspaces and the time (it opens into a card with a large clock, the date and what's playing on hover), `modules/osd/`, the volume or brightness level the island turns into when either changes, `modules/notifications/`, the card it turns into when a notification arrives, and `modules/polkit/`, the password prompt it turns into when an app asks for elevated rights. Design tokens (colors, spacing, type, motion) live in `theme/Theme.qml`, `components/` holds small building blocks shared across modules (text on the type scale, icons, and the spring and fade animations), and `services/` holds state and actions shared across modules, such as the Hyprland options the shell lays itself out around, the audio volume, monitor brightness, notifications (`services/Notifications.qml` is the notification server), polkit requests (`services/Polkit.qml` is the authentication agent) and the current media player (also reachable over IPC as `qs ipc call media togglePlaying|next|previous`, which the `hyprland` module binds to the media keys). The `hyprland` module starts the shell and points it at this repo's files; see [After stowing](#after-stowing).
 
@@ -38,7 +38,7 @@ sudo install -Dm644 system/polkit-1/rules.d/49-admin-self.rules /etc/polkit-1/ru
 |---|---|---|
 | qt6-declarative (`qmlls6`) | `scripts/lint` runs the QML language server over every file, the same check the editor shows. The `nvim` module uses the same server | https://doc.qt.io/qt-6/qtqml-tooling-qmlls.html |
 | ddcutil and the `i2c-dev` kernel module | Monitor brightness: `services/Brightness.qml` finds monitors with `ddcutil detect` and reads and sets brightness over DDC/CI. ddcutil's udev rule gives the logged-in user access to the monitors' I2C devices, so no group is needed. The monitor must have DDC/CI turned on in its own menu. The `hyprland` module binds the keys (`qs ipc call brightness adjust <percent>`). Without it the brightness keys do nothing | https://www.ddcutil.com/ |
-| pywal16 and the theming repo's `wal` package | Colors: `theme/Theme.qml` watches `~/.cache/wal/colors.json`, so every `wal` run restyles the shell live, with no hook needed. Without it the shell uses built-in colors | https://github.com/eylles/pywal16 |
+| pywal16 and the theming repo's `wal` package | Colors. Each `wal` run renders `templates/quickshell-colors.json`, and the `00-quickshell.sh` hook writes it to `~/.config/quickshell/colors.json`: flat `"name": "#rrggbb"` pairs for `background`, `foreground`, `cursor` and `color0`–`color15`. `theme/Theme.qml` watches that file, so the shell restyles live. It is also the colors file other configs read directly (the `hyprland` module's `wal.lua`); the hook's name sorts first so it runs before their reload hooks. Without pywal16 the file is never written and the shell uses built-in colors | https://github.com/eylles/pywal16 |
 
 ## Verify
 
@@ -48,6 +48,7 @@ for c in qs hyprctl; do command -v "$c" >/dev/null && echo "$c ok" || echo "$c M
 fc-list | grep -q AdwaitaSans && echo "adwaita-fonts ok" || echo "adwaita-fonts MISSING"
 fc-list | grep -q "Material Symbols Rounded" && echo "material symbols ok" || echo "material symbols MISSING"
 wpctl get-volume @DEFAULT_AUDIO_SINK@   # prints the volume when PipeWire is running
+test -f ~/.config/quickshell/colors.json && echo "colors ok" || echo "colors MISSING (run wal with -o ~/.config/wal/post-wal.sh)"
 ddcutil detect --terse                  # optional: lists each monitor that answers DDC/CI
 ```
 

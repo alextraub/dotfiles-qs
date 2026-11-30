@@ -5,75 +5,111 @@ import Quickshell.Io
 
 // Design tokens. Written as constants until there is a settings UI to tune them.
 //
-// Colors come from pywal (~/.cache/wal/colors.json) and nowhere else. The file is watched, so
-// running `wal` restyles the shell live. The defaults below only show until the file loads.
+// Colors come from the shell's colors file, ~/.config/quickshell/colors.json, and nowhere
+// else. pywal16 writes it on every `wal` run (this repo's wal template and post-wal.d hook),
+// and it is watched, so a new scheme restyles the shell live. Until the file exists, the
+// defaults below are used.
 Singleton {
   id: root
 
-  // ── palette (pywal) ─────────────────────────────────────────────────────────────────────
+  // ── palette ─────────────────────────────────────────────────────────────────────────────
 
   FileView {
-    path: `${Quickshell.env("HOME")}/.cache/wal/colors.json`
+    path: `${Quickshell.env("HOME")}/.config/quickshell/colors.json`
     watchChanges: true
     onFileChanged: reload()
 
     // The linter reports this as an incomplete type: Quickshell's type info names the
     // property's type `FileViewAdapter` but registers it as `qs::io::FileViewAdapter`, so the
     // two never match. JsonAdapter is a FileViewAdapter, and this works at runtime. The
-    // adapter is declared outside the FileView so `wal` stays in this file's scope.
-    adapter: wal // qmllint disable unresolved-type missing-type
+    // adapter is declared outside the FileView so `scheme` stays in this file's scope.
+    adapter: scheme // qmllint disable unresolved-type missing-type
   }
 
-  // The two sections of pywal's colors.json, as named types so the linter knows their fields.
-  component WalSpecial: JsonObject {
+  // The colors file's slots, as flat "name": "#rrggbb" pairs. The defaults are Wisteria
+  // Dusk, the committed scheme, for when the file isn't there yet.
+  JsonAdapter {
+    id: scheme
+
     property string background: "#131318"
     property string foreground: "#e7e2e3"
-  }
-
-  component WalColors: JsonObject {
+    property string cursor: "#e7e2e3"
+    property string color0: "#42424d"
     property string color1: "#f17070"
     property string color2: "#94e997"
     property string color3: "#f5d983"
+    property string color4: "#81b7fd"
+    property string color5: "#bb92e9"
     property string color6: "#55cee1"
+    property string color7: "#cdc6cc"
+    property string color8: "#68666c"
+    property string color9: "#ea89a1"
+    property string color10: "#9ff8a5"
+    property string color11: "#caaf59"
+    property string color12: "#cdd0fe"
+    property string color13: "#feaddb"
+    property string color14: "#89edd7"
+    property string color15: "#fffeff"
   }
 
-  JsonAdapter {
-    id: wal
+  readonly property color background: scheme.background
+  readonly property color foreground: scheme.foreground
 
-    property WalSpecial special: WalSpecial {}
-    property WalColors colors: WalColors {}
-  }
+  // ── hues ────────────────────────────────────────────────────────────────────────────────
 
-  readonly property color background: wal.special.background
-  readonly property color foreground: wal.special.foreground
+  // The scheme's colors by name, in the terminal order the slots follow. Components ask
+  // for a hue or a role below, never a slot number.
+  readonly property color red: scheme.color1
+  readonly property color green: scheme.color2
+  readonly property color yellow: scheme.color3
+  readonly property color blue: scheme.color4
+  readonly property color magenta: scheme.color5
+  readonly property color cyan: scheme.color6
+  readonly property color grayDark: scheme.color8
+  readonly property color grayLight: scheme.color7
 
-  // The one accent every colored thing wears.
-  readonly property color accent: wal.colors.color6
+  // ── roles ───────────────────────────────────────────────────────────────────────────────
+
+  // The shell's one accent: active workspaces, focus rims, progress, the main button. The
+  // magenta slot, which is purple in Wisteria Dusk and is also Hyprland's border accent.
+  readonly property color accent: magenta
   readonly property color onAccent: luminance(accent) > 0.55 ? "#0b0b0b" : "#f6f6f6"
 
-  readonly property color good: wal.colors.color2
-  readonly property color warn: wal.colors.color3
-  readonly property color bad: wal.colors.color1
+  // States, kept for what they mean: success, caution, failure, and plain information.
+  readonly property color good: green
+  readonly property color warn: yellow
+  readonly property color bad: red
+  readonly property color info: blue
 
   // ── surfaces ────────────────────────────────────────────────────────────────────────────
 
   // A light scheme is one whose foreground is the darker of the two, whatever its colors.
   readonly property bool isLight: luminance(background) > luminance(foreground)
 
-  // Behind everything: pure black for dark schemes, the scheme's own background for light.
-  readonly property color base: isLight ? background : "#000000"
+  // How far the shell's neutrals lean toward the accent, 0 (plain grays) to 1. Text never
+  // leans, so it reads the same on any scheme; fills, rims and surfaces do, which is what
+  // makes the island look like part of the scheme rather than gray on black.
+  readonly property real tint: 0.35
 
-  // Ink and flat fills are the foreground at an alpha, so they work on either polarity.
+  // The neutral every fill and rim is made from: the foreground, leaning toward the accent.
+  readonly property color neutral: mixColor(foreground, accent, tint)
+
+  // Behind everything. Dark schemes get black with a trace of the accent in it, light ones
+  // the scheme's own background.
+  readonly property color base: isLight ? background : Qt.tint("#000000", alpha(accent, tint * 0.08))
+
+  // Ink is the foreground at an alpha; fills and rims are the neutral at an alpha. Both work
+  // on either polarity.
   readonly property color inkPrimary: foreground
   readonly property color inkDim: alpha(foreground, 0.55)
   readonly property color inkFaint: alpha(foreground, 0.50)
-  readonly property color fillLow: alpha(foreground, 0.08)    // hover plates
-  readonly property color fillHigh: alpha(foreground, 0.13)
-  readonly property color hairline: alpha(foreground, 0.15)   // 1px borders and dividers
+  readonly property color fillLow: alpha(neutral, 0.08)       // hover plates
+  readonly property color fillHigh: alpha(neutral, 0.13)
+  readonly property color hairline: alpha(neutral, 0.18)      // 1px borders and dividers
 
-  // A raised surface inside the island (a placeholder tile, say): the base lifted a few
-  // percent toward the foreground.
-  readonly property color surfaceOverlay: Qt.tint(base, alpha(foreground, 0.066))
+  // A raised surface inside the island (a placeholder tile, the password field): the base
+  // lifted a few percent toward the neutral.
+  readonly property color surfaceOverlay: Qt.tint(base, alpha(neutral, 0.08))
 
   // Floating surfaces get one soft shadow beneath them; that is the only depth in the shell.
   readonly property color shadow: Qt.rgba(0, 0, 0, 0.63)
@@ -174,6 +210,11 @@ Singleton {
 
   function clamp(x: real, low: real, high: real): real {
     return Math.max(low, Math.min(high, x));
+  }
+
+  // Color `a` at t = 0, `b` at t = 1, blended channel by channel in between.
+  function mixColor(a: color, b: color, t: real): color {
+    return Qt.rgba(mix(a.r, b.r, t), mix(a.g, b.g, t), mix(a.b, b.b, t), mix(a.a, b.a, t));
   }
 
   function alpha(c: color, a: real): color {
