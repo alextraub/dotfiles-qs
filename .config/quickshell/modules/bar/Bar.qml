@@ -11,12 +11,17 @@ import "../polkit/"
 
 // The bar. Each screen gets one "island": a black pill floating a little way down from the
 // top, outlined by a thin rim and casting a soft shadow. Resting, it holds the workspaces
-// and the time.
+// and the time, then a bell with the unread count when there's anything unread (a moon
+// while do not disturb is on).
 //
 // Point at it and it grows into a card. The time becomes a big clock with the date beneath,
 // and on the right sit the current track and, under it, the workspaces (just the
 // workspaces, centered, when nothing is playing). Move away and it shrinks back. Clicking
 // keeps it open until the island is clicked again or a click lands anywhere else.
+//
+// Beside the large time sits the bell, with the number of notifications waiting. It turns the
+// card into the inbox, which stays open until the way back is taken or a click lands
+// outside it.
 //
 // When the volume or a screen's brightness changes, the island briefly becomes a level pill
 // (the OSD) instead, then goes back to whatever it was. A new notification does the same on
@@ -76,8 +81,16 @@ PanelWindow { // qmllint disable uncreatable-type
   readonly property int notificationWidth: 380
   readonly property int notificationPadding: Theme.s4
 
-  readonly property bool showingNotification: !showingPolkit && !showingOsd
+  // Not over the inbox: the notification is already in its list.
+  readonly property bool showingNotification: !showingPolkit && !showingOsd && !showingInbox
     && Notifications.current !== null && Notifications.screen === modelData.name
+
+  // The inbox, in place of the open card's content.
+  readonly property int inboxWidth: 440
+  readonly property int inboxPadding: Theme.s4
+
+  property bool inbox: false
+  readonly property bool showingInbox: inbox && open && !showingPolkit && !showingOsd
 
   // The password prompt.
   readonly property int polkitWidth: 420
@@ -91,6 +104,26 @@ PanelWindow { // qmllint disable uncreatable-type
   // Open while pointed at, or while pinned by a click.
   property bool pinned: false
   readonly property bool open: hover.hovered || pinned
+
+  // Closing the card leaves the inbox too, so it opens on the card next time.
+  onOpenChanged: {
+    if (!open)
+      inbox = false;
+  }
+
+  // Leaving the inbox counts as having read what's in it.
+  onInboxChanged: {
+    if (!inbox)
+      Notifications.markSeen();
+  }
+
+  // The room the unread mark takes in the resting row, eased so the row makes way for it
+  // smoothly.
+  property real unreadSpan: unreadMark.wanted ? Theme.s3 + unreadMark.implicitWidth : 0
+
+  Behavior on unreadSpan {
+    SpringMotion {}
+  }
 
   // 0 at rest, 1 open. Everything that travels between the two layouts is placed by mixing
   // its two positions with this, so one spring drives the whole change and nothing ever
@@ -146,13 +179,14 @@ PanelWindow { // qmllint disable uncreatable-type
   Item {
     id: island
 
-    // The pill hugs its row: workspaces, a gap, then the time.
-    readonly property real restRowWidth: workspaces.restWidth + Theme.s5 + clock.implicitWidth
+    // The pill hugs its row: workspaces, a gap, the time, then the unread mark if there is one.
+    readonly property real restRowWidth: workspaces.restWidth + Theme.s5 + clock.implicitWidth + root.unreadSpan
     readonly property real restWidth: Math.max(root.restMinWidth, restRowWidth + 2 * root.restPadding)
 
-    // The card fits the large clock (or the date, if longer) on the left and the right column
-    // on the right.
-    readonly property real heroWidth: Math.max(clock.implicitWidth * root.heroScale, date.implicitWidth)
+    // The card fits the large clock and the bell (or the date, if longer) on the left and the
+    // right column on the right.
+    readonly property real heroWidth: Math.max(clock.implicitWidth * root.heroScale + Theme.s4 + inboxChip.implicitWidth,
+      date.implicitWidth)
 
     // Nothing playing leaves only the workspaces on the right, and the card shrinks to suit.
     readonly property real mediaOpenWidth: Math.max(root.openMinWidth,
@@ -186,11 +220,13 @@ PanelWindow { // qmllint disable uncreatable-type
     width: 2 * Math.round((root.showingPolkit ? root.polkitWidth
                           : root.showingOsd ? root.osdWidth
                           : root.showingNotification ? root.notificationWidth
+                          : root.showingInbox ? root.inboxWidth
                           : root.open ? openWidth
                           : restWidth) / 2)
     height: root.showingPolkit ? polkitPrompt.implicitHeight + 2 * root.polkitPadding
           : root.showingOsd ? osd.current.implicitHeight + 2 * root.osdPadding
           : root.showingNotification ? notification.implicitHeight + 2 * root.notificationPadding
+          : root.showingInbox ? inboxPage.implicitHeight + 2 * root.inboxPadding
           : root.open ? root.openHeight
           : root.restHeight
 
@@ -280,9 +316,9 @@ PanelWindow { // qmllint disable uncreatable-type
       anchors.fill: parent
       clip: true
 
-      // Fades out while the prompt, the OSD or a notification is using the island.
-      opacity: root.takenOver ? 0 : 1
-      enabled: !root.takenOver
+      // Fades out while the prompt, the OSD, a notification or the inbox is using the island.
+      opacity: root.takenOver || root.showingInbox ? 0 : 1
+      enabled: !root.takenOver && !root.showingInbox
       visible: opacity > 0
 
       Behavior on opacity {
@@ -359,6 +395,38 @@ PanelWindow { // qmllint disable uncreatable-type
         opacity: island.detailOpacity
         visible: opacity > 0
       }
+
+      // After the time in the resting pill. It fades as the card opens, where the bell by the
+      // date takes over.
+      UnreadMark {
+        id: unreadMark
+
+        x: Math.round(clock.restX + clock.implicitWidth + Theme.s3)
+        y: Math.round((root.restHeight - height) / 2)
+        opacity: (wanted ? 1 : 0) * Theme.clamp(1 - root.openT * 2, 0, 1)
+        visible: opacity > 0
+
+        Behavior on opacity {
+          FadeMotion {}
+        }
+      }
+
+      // The bell, after the large time and centered on its digits. Placed from the clock's
+      // current position and scale, so it keeps to the time's side as the card opens.
+      InboxChip {
+        id: inboxChip
+
+        x: Math.round(clock.x + clock.implicitWidth * clock.scale + Theme.s4)
+        y: Math.round(clock.y + (clock.capTop + clock.capHeight / 2) * clock.scale - height / 2)
+        width: implicitWidth
+        height: implicitHeight
+        opacity: island.detailOpacity
+        visible: opacity > 0
+        onClicked: {
+          root.inbox = true;
+          root.pinned = true;
+        }
+      }
     }
 
     // The OSD, centered and cut off at the island's edge, so the changing shape uncovers
@@ -414,6 +482,29 @@ PanelWindow { // qmllint disable uncreatable-type
         anchors.centerIn: parent
         width: root.notificationWidth - 2 * root.notificationPadding
         height: implicitHeight
+      }
+    }
+
+    // The inbox, clipped like the OSD and held to the top, so the list grows downward.
+    Item {
+      anchors.fill: parent
+      clip: true
+      opacity: root.showingInbox ? 1 : 0
+      enabled: root.showingInbox
+      visible: opacity > 0
+
+      Behavior on opacity {
+        FadeMotion {}
+      }
+
+      Inbox {
+        id: inboxPage
+
+        x: root.inboxPadding
+        y: root.inboxPadding
+        width: root.inboxWidth - 2 * root.inboxPadding
+        height: implicitHeight
+        onBack: root.inbox = false
       }
     }
 

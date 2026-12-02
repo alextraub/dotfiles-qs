@@ -1,14 +1,12 @@
 import QtQuick
-import Quickshell
-import Quickshell.Widgets
 import "../../components/"
 import "../../services/"
 import "../../theme/"
 
 // The notification that's up, as the island shows it: the app's icon (or the image the
 // notification carries) in a round badge, then the app's name, the summary and up to two
-// lines of the body. Click to open it, or the close button to dismiss it; hovering holds it
-// up.
+// lines of the body. Click to open it; hovering holds it up. The close button hides it, and
+// so does its time running out: either way it waits in the inbox.
 Item {
   id: root
 
@@ -24,44 +22,7 @@ Item {
     property: "face"
     when: Notifications.current !== null
     restoreMode: Binding.RestoreNone
-    value: {
-      const notification = Notifications.current;
-      return {
-        app: notification?.appName ?? "",
-        summary: notification?.summary ?? "",
-        body: notification?.body ?? "",
-        image: root.imageFor(notification),
-        photo: root.isPhoto(notification)
-      };
-    }
-  }
-
-  // An image the notification carries (a sender's avatar, album art), else its app's icon,
-  // given as a name in the icon theme, a path, or a URL, or else found by its desktop entry.
-  function imageFor(notification: var): string {
-    if (!notification)
-      return "";
-    if (notification.image !== "")
-      return notification.image;
-    const icon = notification.appIcon !== ""
-      ? notification.appIcon
-      : DesktopEntries.byId(notification.desktopEntry)?.icon ?? "";
-    if (icon === "")
-      return "";
-    if (icon.startsWith("/"))
-      return `file://${icon}`;
-    if (icon.includes("://"))
-      return icon;
-    return Quickshell.iconPath(icon, true);
-  }
-
-  // Whether the image is a picture (an avatar, album art) rather than an icon. Some senders
-  // pass an icon-theme name as the image too (notify-send -i does), which is still an icon.
-  // Quickshell hands those over as "image://icon/<name>"; an image given as a file path
-  // comes as "image://icon//<path>", and image data as its own URL.
-  function isPhoto(notification: var): bool {
-    const image = notification?.image ?? "";
-    return image !== "" && !/^image:\/\/icon\/[^/]/.test(image);
+    value: Notifications.faceOf(Notifications.current)
   }
 
   implicitHeight: Math.max(badgeSize, lines.implicitHeight)
@@ -77,36 +38,14 @@ Item {
     onClicked: Notifications.open()
   }
 
-  ClippingRectangle {
+  NotificationBadge {
     id: badge
 
     anchors.left: parent.left
     anchors.verticalCenter: parent.verticalCenter
-    width: root.badgeSize
-    height: root.badgeSize
-    radius: width / 2
-    color: Theme.fillHigh
-
-    Icon {
-      anchors.centerIn: parent
-      name: "notifications"
-      color: Theme.accent
-      visible: image.status !== Image.Ready
-    }
-
-    // A photo fills the circle; an app icon sits inside it with room around it.
-    Image {
-      id: image
-
-      anchors.fill: parent
-      anchors.margins: root.face.photo ? 0 : 7
-      source: root.face.image
-      sourceSize.width: root.badgeSize * 2     // sharp on scaled screens too
-      sourceSize.height: root.badgeSize * 2
-      fillMode: root.face.photo ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-      asynchronous: true
-      mipmap: true
-    }
+    size: root.badgeSize
+    image: root.face.image
+    photo: root.face.photo
   }
 
   Column {
@@ -157,6 +96,6 @@ Item {
     name: "close"
     size: 24
     iconSize: 16
-    onClicked: Notifications.dismiss()
+    onClicked: Notifications.hide()
   }
 }

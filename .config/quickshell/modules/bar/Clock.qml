@@ -20,8 +20,9 @@ Item {
 
   // How wide the time will be when every cell is done changing. The cells animate their own
   // widths, but this is all the island is told, so it resizes once toward a value that holds
-  // still rather than following one that changes every frame.
-  implicitWidth: Array.from(time).reduce((sum, character) => sum + metrics.advanceWidth(character), 0)
+  // still rather than following one that changes every frame. Measured the way the cells
+  // measure themselves (FontMetrics comes out narrower for this font).
+  implicitWidth: settledWidth.advanceWidth
   implicitHeight: metrics.height
 
   SystemClock {
@@ -32,6 +33,12 @@ Item {
   FontMetrics {
     id: metrics
     font: Theme.fontClock
+  }
+
+  TextMetrics {
+    id: settledWidth
+    font: Theme.fontClock
+    text: root.time
   }
 
   // A model entry for each character, edited in place rather than replaced. Cells therefore
