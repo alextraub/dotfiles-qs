@@ -19,7 +19,7 @@ import "../polkit/"
 // workspaces, centered, when nothing is playing). Move away and it shrinks back. Clicking
 // keeps it open until the island is clicked again or a click lands anywhere else.
 //
-// Beside the large time sits the bell, with the number of notifications waiting. It turns the
+// Beside the large time sits the bell, with the number of unread notifications. It turns the
 // card into the inbox, which stays open until the way back is taken or a click lands
 // outside it.
 //
@@ -101,20 +101,33 @@ PanelWindow { // qmllint disable uncreatable-type
   // Something else has the island, so its own content steps aside.
   readonly property bool takenOver: showingPolkit || showingOsd || showingNotification
 
+  // When something that had the island lets it go (a popup just clicked or closed, say),
+  // pointing doesn't open the card for a moment, nor until the pointer has left the island if
+  // it was still on it. Otherwise the card would open on its own, under a pointer that was
+  // aiming at the popup.
+  readonly property int hoverCooldown: 500     // ms
+  property bool hoverSpent: false
+
+  onTakenOverChanged: {
+    if (takenOver)
+      return;
+    hoverSpent = hover.hovered;
+    cooldown.restart();
+  }
+
+  Timer {
+    id: cooldown
+    interval: root.hoverCooldown
+  }
+
   // Open while pointed at, or while pinned by a click.
   property bool pinned: false
-  readonly property bool open: hover.hovered || pinned
+  readonly property bool open: (hover.hovered && !hoverSpent && !cooldown.running) || pinned
 
   // Closing the card leaves the inbox too, so it opens on the card next time.
   onOpenChanged: {
     if (!open)
       inbox = false;
-  }
-
-  // Leaving the inbox counts as having read what's in it.
-  onInboxChanged: {
-    if (!inbox)
-      Notifications.markSeen();
   }
 
   // The room the unread mark takes in the resting row, eased so the row makes way for it
@@ -266,6 +279,11 @@ PanelWindow { // qmllint disable uncreatable-type
 
     HoverHandler {
       id: hover
+
+      onHoveredChanged: {
+        if (!hovered)
+          root.hoverSpent = false;
+      }
     }
 
     Rectangle {

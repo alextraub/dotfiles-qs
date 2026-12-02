@@ -5,8 +5,9 @@ import "../../services/"
 import "../../theme/"
 
 // One notification in the inbox: its picture, its summary, and its app and body on one line,
-// with how long ago it came on the right, after a dot if it's unread. Clicking it opens it (its default action, as with
-// the popup); hovering shows a close button in place of the time, which dismisses it.
+// with how long ago it came on the right, after a dot if it's unread. Clicking it marks it
+// read and leaves it in the inbox; hovering shows a close button in place of the time,
+// which dismisses it.
 Item {
   id: root
 
@@ -46,7 +47,7 @@ Item {
   MouseArea {
     anchors.fill: parent
     cursorShape: Qt.PointingHandCursor
-    onClicked: Notifications.open(root.modelData)
+    onClicked: Notifications.markRead(root.modelData)
   }
 
   NotificationBadge {
@@ -88,7 +89,7 @@ Item {
     }
   }
 
-  // Unread: arrived since the inbox was last left.
+  // Unread: not clicked yet.
   Rectangle {
     anchors.right: side.left
     anchors.verticalCenter: parent.verticalCenter

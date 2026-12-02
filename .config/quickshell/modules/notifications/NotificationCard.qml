@@ -5,8 +5,9 @@ import "../../theme/"
 
 // The notification that's up, as the island shows it: the app's icon (or the image the
 // notification carries) in a round badge, then the app's name, the summary and up to two
-// lines of the body. Click to open it; hovering holds it up. The close button hides it, and
-// so does its time running out: either way it waits in the inbox.
+// lines of the body. Hovering holds it up. Clicking it hides it, and so does its time running
+// out: either way it waits in the inbox, still unread. The close button dismisses it for
+// good.
 Item {
   id: root
 
@@ -35,7 +36,7 @@ Item {
   MouseArea {
     anchors.fill: parent
     cursorShape: Qt.PointingHandCursor
-    onClicked: Notifications.open()
+    onClicked: Notifications.hide()
   }
 
   NotificationBadge {
@@ -96,6 +97,6 @@ Item {
     name: "close"
     size: 24
     iconSize: 16
-    onClicked: Notifications.hide()
+    onClicked: Notifications.dismiss()
   }
 }

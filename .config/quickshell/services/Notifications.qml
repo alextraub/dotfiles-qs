@@ -9,10 +9,10 @@ import Quickshell.Services.Notifications
 // focused screen's island for a few seconds each; one stays while the pointer is on it.
 //
 // Taking its turn doesn't end a notification: once its time is up, or it's hidden, it stays
-// in the history (the island's inbox) until it's opened, dismissed, cleared, or taken back
-// by its app. Apps can mark one as transient, and those are let go after their turn instead.
+// in the history (the island's inbox) until it's dismissed, cleared, or taken back by its
+// app. Apps can mark one as transient, and those are let go after their turn instead.
 //
-// A notification is unread until the inbox has been looked at since it arrived.
+// A notification is unread until it's clicked in the inbox. Only unread ones are counted.
 //
 // Do not disturb skips the turn: new notifications go straight to the history. Critical ones
 // still show. The setting is saved, so it lasts across restarts.
@@ -47,16 +47,20 @@ Singleton {
 
   onArrivalsChanged: kept.arrivals = JSON.stringify(arrivals)
 
-  // When the inbox was last left (ms since the epoch). Anything that came after is unread.
-  property alias seenAt: kept.seenAt
+  // The ids of the notifications that have been read, each mapped to true.
+  property var reads: ({})
+
+  onReadsChanged: kept.reads = JSON.stringify(reads)
+
   readonly property int unread: history.filter(notification => isUnread(notification)).length
 
   function isUnread(notification: var): bool {
-    return (arrivals[notification?.id] ?? 0) > seenAt;
+    return notification !== null && !reads[notification.id];
   }
 
-  function markSeen(): void {
-    seenAt = Date.now();
+  function markRead(notification: var): void {
+    if (isUnread(notification))
+      reads = Object.assign({}, reads, { [notification.id]: true });
   }
 
   // What to draw for a notification: its text, and an image it carries (a sender's avatar,
@@ -123,22 +127,8 @@ Singleton {
     onTriggered: root.tick()
   }
 
-  // Runs a notification's default action when it has one (most open the app on the
-  // message), then closes it. Without an argument, the one that's up.
-  function open(notification: var): void {
-    const target = notification ?? current;
-    if (!target)
-      return;
-    for (const action of target.actions) {
-      if (action.identifier === "default") {
-        action.invoke();
-        break;
-      }
-    }
-    target.dismiss();
-  }
-
-  // Closes a notification without opening it. Without an argument, the one that's up.
+  // Closes a notification for good, taking it out of the history. Without an argument, the
+  // one that's up.
   function dismiss(notification: var): void {
     (notification ?? current)?.dismiss();
   }
@@ -182,15 +172,18 @@ Singleton {
     onTriggered: root.hide()
   }
 
-  // A JS object can't cross into the reloaded config, so the times go across as JSON.
+  // A JS object can't cross into the reloaded config, so the maps go across as JSON.
   PersistentProperties {
     id: kept
     reloadableId: "notifications"
 
     property string arrivals: "{}"
-    property real seenAt: Date.now()
+    property string reads: "{}"
 
-    onLoaded: root.arrivals = JSON.parse(arrivals)
+    onLoaded: {
+      root.arrivals = JSON.parse(arrivals);
+      root.reads = JSON.parse(reads);
+    }
   }
 
   FileView {
@@ -216,11 +209,12 @@ Singleton {
   NotificationServer {
     id: server
 
-    // Plain text bodies and the app's icon or an image; a click opens the default action.
+    // Plain text bodies and the app's icon or an image. No actions: nothing here runs them,
+    // so apps aren't told they can send any.
     bodySupported: true
     bodyMarkupSupported: false
     imageSupported: true
-    actionsSupported: true
+    actionsSupported: false
     // The history outlives a reload of the shell's config.
     keepOnReload: true
 
@@ -234,6 +228,11 @@ Singleton {
         const arrivals = Object.assign({}, root.arrivals);
         delete arrivals[notification.id];
         root.arrivals = arrivals;
+        if (root.reads[notification.id]) {
+          const reads = Object.assign({}, root.reads);
+          delete reads[notification.id];
+          root.reads = reads;
+        }
       });
 
       if (root.count > root.historyLimit)
@@ -258,7 +257,7 @@ Singleton {
 
     // The counts and settings, as JSON, for scripts and status bars.
     function status(): string {
-      return JSON.stringify({ count: root.count, unread: root.unread, dnd: root.dnd, seenAt: root.seenAt,
+      return JSON.stringify({ count: root.count, unread: root.unread, dnd: root.dnd,
         arrivals: root.history.map(notification => root.arrivals[notification.id] ?? null) });
     }
   }

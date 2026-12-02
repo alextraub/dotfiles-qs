@@ -3,7 +3,7 @@ import "../../components/"
 import "../../services/"
 import "../../theme/"
 
-// The way into the inbox from the open card: a bell and how many notifications are waiting,
+// The way into the inbox from the open card: a bell and how many notifications are unread,
 // or a moon while do not disturb is on. A plate shows on hover, like the icon buttons.
 Item {
   id: root
@@ -40,9 +40,9 @@ Item {
     Icon {
       anchors.verticalCenter: parent.verticalCenter
       name: Notifications.dnd ? "bedtime" : "notifications"
-      filled: Notifications.dnd || Notifications.count > 0
+      filled: Notifications.dnd || Notifications.unread > 0
       size: root.iconSize
-      color: Notifications.dnd || Notifications.count > 0 ? Theme.accent : Theme.inkDim
+      color: Notifications.dnd || Notifications.unread > 0 ? Theme.accent : Theme.inkDim
     }
 
     StyledText {
@@ -51,8 +51,8 @@ Item {
       variant: StyledText.Variant.Caption
       font.weight: Theme.wMedium
       color: Theme.inkDim
-      text: Notifications.count
-      visible: Notifications.count > 0
+      text: Notifications.unread
+      visible: Notifications.unread > 0
     }
   }
 

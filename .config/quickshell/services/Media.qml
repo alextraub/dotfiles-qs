@@ -31,12 +31,37 @@ Singleton {
   readonly property string artist: player?.trackArtist ?? ""
   readonly property string artUrl: player?.trackArtUrl ?? ""
 
-  // How far through the track, 0–1, when the player reports both position and length.
-  readonly property bool hasProgress: (player?.positionSupported ?? false)
-    && (player?.lengthSupported ?? false) && (player?.length ?? 0) > 0
+  // The track's length in seconds, 0 when unknown. Firefox stops reporting the length for a
+  // few seconds after every seek, so the last length reported for the current track is kept
+  // and used through that gap. It's forgotten when the track or the player changes.
+  readonly property string trackKey: player ? `${player.dbusName}\n${title}\n${artist}` : ""
+  property real length: 0
+
+  onTrackKeyChanged: length = (player?.lengthSupported ?? false) ? player.length : 0
+
+  Binding {
+    target: root
+    property: "length"
+    when: (root.player?.lengthSupported ?? false) && root.player.length > 0
+    value: root.player?.length ?? 0
+    restoreMode: Binding.RestoreNone
+  }
+
+  // How far through the track, 0–1, when the player reports position and the length is known.
+  readonly property bool hasProgress: (player?.positionSupported ?? false) && length > 0
   readonly property real progress: hasProgress
-    ? Math.max(0, Math.min(1, player.position / player.length))
+    ? Math.max(0, Math.min(1, player.position / length))
     : 0
+
+  // Whether the player takes a new position. Seeking needs the progress to aim at.
+  readonly property bool canSeek: hasProgress && (player?.canSeek ?? false)
+
+  // Jumps to `fraction` (0–1) of the way through the track.
+  function seek(fraction: real): void {
+    if (!canSeek)
+      return;
+    player.position = Math.max(0, Math.min(1, fraction)) * length;
+  }
 
   function togglePlaying() {
     if (canTogglePlaying)
