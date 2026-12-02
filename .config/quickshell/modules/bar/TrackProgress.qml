@@ -9,7 +9,8 @@ import "../../theme/"
 //
 // When the player can seek, the bar is also a scrubber. Pointing at it thickens it and shows
 // the time under the pointer; clicking jumps there, and dragging moves the fill along with
-// the pointer and jumps on release.
+// the pointer and jumps on release. If the player turns out to ignore seeks, a note says so
+// for a moment and the bar goes back to only showing progress.
 Item {
   id: root
 
@@ -29,6 +30,27 @@ Item {
 
   // What the fill shows: the pointer while dragging, otherwise the player.
   readonly property real shownProgress: scrub.pressed ? pointerFraction : Media.progress
+
+  readonly property int refusedNoteTime: 2500  // ms the "can't seek" note stays up
+
+  // Where the pointer last was, so the note shows where the seek was tried.
+  property real noteFraction: 0
+
+  Connections {
+    target: Media
+
+    function onSeekRefusedChanged(): void {
+      if (!Media.seekRefused)
+        return;
+      root.noteFraction = root.pointerFraction;
+      refusedNote.restart();
+    }
+  }
+
+  Timer {
+    id: refusedNote
+    interval: root.refusedNoteTime
+  }
 
   // "m:ss", or "h:mm:ss" past an hour.
   function clockTime(seconds: real): string {
@@ -94,11 +116,13 @@ Item {
     onReleased: Media.seek(root.pointerFraction)
   }
 
-  // The time at the pointer, over the bar.
+  // The time at the pointer, over the bar; or, after a refused seek, a note saying so.
   Tooltip {
-    x: Math.round(Theme.clamp(root.pointerFraction * root.width - width / 2, 0, root.width - width))
+    readonly property real fraction: refusedNote.running ? root.noteFraction : root.pointerFraction
+
+    x: Math.round(Theme.clamp(fraction * root.width - width / 2, 0, root.width - width))
     y: -height - Theme.s2
-    text: root.clockTime(root.pointerFraction * Media.length)
-    shown: root.active
+    text: refusedNote.running ? "Can't seek in this media" : root.clockTime(fraction * Media.length)
+    shown: root.active || refusedNote.running
   }
 }

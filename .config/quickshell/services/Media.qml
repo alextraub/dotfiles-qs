@@ -37,7 +37,11 @@ Singleton {
   readonly property string trackKey: player ? `${player.dbusName}\n${title}\n${artist}` : ""
   property real length: 0
 
-  onTrackKeyChanged: length = (player?.lengthSupported ?? false) ? player.length : 0
+  onTrackKeyChanged: {
+    length = (player?.lengthSupported ?? false) ? player.length : 0;
+    seekCheck.stop();
+    seekRefused = false;
+  }
 
   Binding {
     target: root
@@ -54,13 +58,58 @@ Singleton {
     : 0
 
   // Whether the player takes a new position. Seeking needs the progress to aim at.
-  readonly property bool canSeek: hasProgress && (player?.canSeek ?? false)
+  //
+  // Players don't always mean it: Firefox says every tab can seek, and some pages ignore it.
+  // So each seek is checked a moment later, and one that didn't land sets `seekRefused`,
+  // which turns seeking off until the track changes.
+  readonly property bool canSeek: hasProgress && (player?.canSeek ?? false) && !seekRefused
+  property bool seekRefused: false
+
+  readonly property int seekCheckDelay: 1500   // ms before looking where a seek landed
+  readonly property real seekSlack: 3          // s: how far off a seek can land and still count
+  property real seekTarget: 0
 
   // Jumps to `fraction` (0–1) of the way through the track.
   function seek(fraction: real): void {
     if (!canSeek)
       return;
-    player.position = Math.max(0, Math.min(1, fraction)) * length;
+    seekTarget = Math.max(0, Math.min(1, fraction)) * length;
+    player.position = seekTarget;
+    seekCheck.restart();
+  }
+
+  // A seek that landed leaves the track within a few seconds of the target, however it has
+  // played on since. The player itself is asked where it is: Quickshell takes a seek it sent as done and
+  // reports the target as the position, landed or not.
+  Timer {
+    id: seekCheck
+    interval: root.seekCheckDelay
+    onTriggered: {
+      if (root.player)
+        positionProbe.running = true;
+    }
+  }
+
+  Process {
+    id: positionProbe
+
+    command: ["busctl", "--user", "get-property", root.player?.dbusName ?? "", "/org/mpris/MediaPlayer2",
+      "org.mpris.MediaPlayer2.Player", "Position"]
+
+    // Answers "x <microseconds>".
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const microseconds = Number(text.trim().split(" ")[1]);
+        if (!root.player || !Number.isFinite(microseconds))
+          return;
+        const position = microseconds / 1e6;
+        if (Math.abs(position - root.seekTarget) <= root.seekSlack)
+          return;
+        root.seekRefused = true;
+        // Puts Quickshell's idea of the position back where the player really is.
+        root.player.position = position;
+      }
+    }
   }
 
   function togglePlaying() {
