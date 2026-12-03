@@ -9,3 +9,4 @@ singleton Lock Lock.qml
 singleton Logind Logind.qml
 singleton Sleep Sleep.qml
 singleton Idle Idle.qml
+singleton Session Session.qml
