@@ -14,6 +14,9 @@ import Quickshell.Services.Pam
 // PAM reads the `lock` file in this shell's `pam` folder, not the system's login stack, so
 // wrong passwords here never trip pam_faillock (see that file).
 //
+// `loginctl lock-session` locks it too (services/Logind.qml); `loginctl unlock-session` does
+// not unlock it.
+//
 // `preview()` shows the same screen in an ordinary window on the focused screen, without
 // locking anything, for working on its look. Escape closes it.
 Singleton {
@@ -25,6 +28,10 @@ Singleton {
   property alias locked: kept.locked
 
   property bool previewing: false
+
+  // The compositor has confirmed the lock: only the lock screen is showing. Set by
+  // modules/lock/LockScreen.qml.
+  property bool secure: false
   property string previewScreen: ""            // connector name of the preview's screen
 
   // A password is with PAM.
@@ -90,7 +97,7 @@ Singleton {
   // Power actions offered on the lock screen. systemd's polkit rules let the active local
   // session do these without a password.
   function suspend(): void {
-    Quickshell.execDetached(["systemctl", "suspend"]);
+    Sleep.suspend();
   }
 
   function reboot(): void {
@@ -146,6 +153,14 @@ Singleton {
       root.locked = false;
       root.previewing = false;
       root.leaving = false;
+    }
+  }
+
+  Connections {
+    target: Logind
+
+    function onLockRequested(): void {
+      root.lock();
     }
   }
 

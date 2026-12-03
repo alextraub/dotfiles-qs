@@ -1,6 +1,7 @@
 import Quickshell
 import "./modules/bar/"
 import "./modules/lock/"
+import "./modules/shade/"
 
 // Entry point. Each feature lives in modules/<name> and is instantiated here.
 ShellRoot {
@@ -12,4 +13,6 @@ ShellRoot {
   }
 
   LockScreen {}
+
+  Shade {}
 }

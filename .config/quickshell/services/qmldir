@@ -6,3 +6,6 @@ singleton Media Media.qml
 singleton Notifications Notifications.qml
 singleton Polkit Polkit.qml
 singleton Lock Lock.qml
+singleton Logind Logind.qml
+singleton Sleep Sleep.qml
+singleton Idle Idle.qml
