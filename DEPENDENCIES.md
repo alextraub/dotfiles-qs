@@ -1,8 +1,8 @@
 # qs dependencies
 
-Stowing this package links `~/.config/quickshell/{shell.qml,modules,components,services,theme}`, plus a pywal16 template and hook: `~/.config/wal/templates/quickshell-colors.json` and `~/.config/wal/post-wal.d/00-quickshell.sh`. Install the following first.
+Stowing this package links `~/.config/quickshell/{shell.qml,modules,components,services,theme,pam}`, plus a pywal16 template and hook: `~/.config/wal/templates/quickshell-colors.json` and `~/.config/wal/post-wal.d/00-quickshell.sh`. Install the following first.
 
-This module is the desktop shell, built with Quickshell. `shell.qml` is the entry point; each feature is a folder under `modules/` that it loads. So far that is `modules/bar/`, one floating island per screen holding the Hyprland workspaces and the time (it opens into a card with a large clock, the date and what's playing on hover), `modules/osd/`, the volume or brightness level the island turns into when either changes, `modules/notifications/`, the card it turns into when a notification arrives and the inbox the open card turns into from its bell (also reachable as `qs ipc call notifications toggleDnd|clear|status`), and `modules/polkit/`, the password prompt it turns into when an app asks for elevated rights. Design tokens (colors, spacing, type, motion) live in `theme/Theme.qml`, `components/` holds small building blocks shared across modules (text on the type scale, icons, and the spring and fade animations), and `services/` holds state and actions shared across modules, such as the Hyprland options the shell lays itself out around, the audio volume, monitor brightness, notifications (`services/Notifications.qml` is the notification server), polkit requests (`services/Polkit.qml` is the authentication agent) and the current media player (also reachable over IPC as `qs ipc call media togglePlaying|next|previous`, which the `hyprland` module binds to the media keys). The `hyprland` module starts the shell and points it at this repo's files; see [After stowing](#after-stowing).
+This module is the desktop shell, built with Quickshell. `shell.qml` is the entry point; each feature is a folder under `modules/` that it loads. So far that is `modules/bar/`, one floating island per screen holding the Hyprland workspaces and the time (it opens into a card with a large clock, the date and what's playing on hover), `modules/osd/`, the volume or brightness level the island turns into when either changes, `modules/notifications/`, the card it turns into when a notification arrives and the inbox the open card turns into from its bell (also reachable as `qs ipc call notifications toggleDnd|clear|status`), `modules/polkit/`, the password prompt it turns into when an app asks for elevated rights, and `modules/lock/`, the lock screen (`qs ipc call lock lock` locks the session; `qs ipc call lock preview` shows the screen in an ordinary window without locking, and Escape closes it). Design tokens (colors, spacing, type, motion) live in `theme/Theme.qml`, `components/` holds small building blocks shared across modules (text on the type scale, icons, and the spring and fade animations), and `services/` holds state and actions shared across modules, such as the Hyprland options the shell lays itself out around, the audio volume, monitor brightness, notifications (`services/Notifications.qml` is the notification server), polkit requests (`services/Polkit.qml` is the authentication agent) and the current media player (also reachable over IPC as `qs ipc call media togglePlaying|next|previous`, which the `hyprland` module binds to the media keys). The `hyprland` module starts the shell and points it at this repo's files; see [After stowing](#after-stowing).
 
 ## Required
 
@@ -13,6 +13,7 @@ This module is the desktop shell, built with Quickshell. `shell.qml` is the entr
 | Adwaita Sans (`adwaita-fonts`) | `fontDisplay` / `fontBody` in `theme/Theme.qml`. Without it Qt falls back to another sans and the clock's metrics change | https://gitlab.gnome.org/GNOME/adwaita-fonts |
 | Material Symbols Rounded, variable (`ttf-material-symbols-variable`, AUR) | `components/Icon.qml` draws icons from it by name (`fontIcon` in `theme/Theme.qml`). The variable version is needed for the fill, weight and optical-size axes. Without it icons render as their names in plain text | https://github.com/google/material-design-icons |
 | systemd (`busctl`) | `services/Media.qml` asks the player for its real position over D-Bus after a seek, to notice players that say they can seek and then ignore it (Firefox does on some pages). Without it a refused seek goes unnoticed and the bar shows the target instead of the real position | https://www.freedesktop.org/software/systemd/man/latest/busctl.html |
+| PAM (`pam_unix`) | The lock screen checks the password with PAM, using this repo's `pam/lock` instead of the system's login stack. That file runs only `pam_unix`, so wrong passwords at the lock screen never trip `pam_faillock`; `pam_unix` still waits about two seconds after each wrong one | https://github.com/linux-pam/linux-pam |
 | PipeWire and WirePlumber | `services/Audio.qml` reads the default output's volume and mute state through Quickshell's PipeWire integration, for the volume OSD | https://pipewire.org/ |
 
 Install commands (copied from the linked docs for convenience; if they disagree, the linked docs win):
@@ -38,6 +39,7 @@ sudo install -Dm644 system/polkit-1/rules.d/49-admin-self.rules /etc/polkit-1/ru
 | Dependency | Why | Install docs |
 |---|---|---|
 | qt6-declarative (`qmlls6`) | `scripts/lint` runs the QML language server over every file, the same check the editor shows. The `nvim` module uses the same server | https://doc.qt.io/qt-6/qtqml-tooling-qmlls.html |
+| awww | The lock screen shows each screen's wallpaper, blurred, and asks `awww query` which one that is. Without it the lock screen is a plain dark color | https://codeberg.org/LGFae/awww |
 | ddcutil and the `i2c-dev` kernel module | Monitor brightness: `services/Brightness.qml` finds monitors with `ddcutil detect` and reads and sets brightness over DDC/CI. ddcutil's udev rule gives the logged-in user access to the monitors' I2C devices, so no group is needed. The monitor must have DDC/CI turned on in its own menu. The `hyprland` module binds the keys (`qs ipc call brightness adjust <percent>`). Without it the brightness keys do nothing | https://www.ddcutil.com/ |
 | pywal16 and the theming repo's `wal` package | Colors. Each `wal` run renders `templates/quickshell-colors.json`, and the `00-quickshell.sh` hook writes it to `~/.config/quickshell/colors.json`: flat `"name": "#rrggbb"` pairs for `background`, `foreground`, `cursor` and `color0`–`color15`. `theme/Theme.qml` watches that file, so the shell restyles live. It is also the colors file other configs read directly (the `hyprland` module's `wal.lua`); the hook's name sorts first so it runs before their reload hooks. Without pywal16 the file is never written and the shell uses built-in colors | https://github.com/eylles/pywal16 |
 
@@ -64,6 +66,14 @@ ddcutil detect --terse                  # optional: lists each monitor that answ
   sudo pacman -S --needed ddcutil
   sudo modprobe i2c-dev
   echo i2c-dev | sudo tee /etc/modules-load.d/i2c-dev.conf
+  ```
+
+- If the lock screen ever stops answering while the session is locked, unlock from a TTY (Ctrl+Alt+F3, then log in). The `hyprland` module sets `misc:allow_session_lock_restore`, so another locker can take over a lock whose owner is gone:
+
+  ```sh
+  pkill -x qs                                                  # if qs is still running
+  hyprctl --instance 0 dispatch 'hl.dsp.exec_cmd("hyprlock")'  # unlock with hyprlock, then Ctrl+Alt+F1 back
+  hyprctl --instance 0 dispatch 'hl.dsp.exec_cmd("qs -d")'     # start the shell again
   ```
 
 - In a running session, start or restart the shell with:

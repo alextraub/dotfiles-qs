@@ -53,7 +53,7 @@ Item {
     if (!shown)
       return;
     HyprlandInstance.refreshCapsLock();
-    Qt.callLater(() => field.forceActiveFocus());
+    Qt.callLater(() => field.focusInput());
   }
 
   // The field's placeholder: polkit's own label ("Password:") minus the colon, falling back
@@ -77,8 +77,8 @@ Item {
 
     function onAuthenticationFailed() {
       field.text = "";
-      wobble.restart();
-      field.forceActiveFocus();
+      field.wobble();
+      field.focusInput();
     }
   }
 
@@ -152,98 +152,17 @@ Item {
       spacing: Theme.s2
 
       // The password. The outline turns accent while typing and red after a rejection.
-      Rectangle {
-        id: fieldBox
-
-        // 0 → 1 over a wobble; the field swings side to side, less each time.
-        property real wobbleT: 1
+      PasswordField {
+        id: field
 
         width: parent.width
         height: root.fieldHeight
-        radius: height / 2
-        color: Theme.surfaceOverlay
-        border.width: 1
-        border.color: root.noteIsError ? Theme.bad
-                    : field.activeFocus ? Theme.accent
-                    : Theme.hairline
-
-        transform: Translate {
-          x: 8 * Math.sin(fieldBox.wobbleT * 6 * Math.PI) * (1 - fieldBox.wobbleT)
-        }
-
-        Behavior on border.color {
-          ColorAnimation { duration: Theme.dur(Theme.dFast) }
-        }
-
-        NumberAnimation {
-          id: wobble
-
-          target: fieldBox
-          property: "wobbleT"
-          from: 0
-          to: 1
-          duration: Theme.dur(Theme.dSpring)
-        }
-
-        Icon {
-          id: key
-
-          anchors.left: parent.left
-          anchors.leftMargin: Theme.s3
-          anchors.verticalCenter: parent.verticalCenter
-          name: root.phase === PolkitPrompt.Phase.Checking ? "hourglass_top" : "key"
-          size: 18
-          color: root.noteIsError ? Theme.bad : Theme.inkDim
-        }
-
-        Icon {
-          id: capsIcon
-
-          anchors.right: parent.right
-          anchors.rightMargin: Theme.s3
-          anchors.verticalCenter: parent.verticalCenter
-          name: "keyboard_capslock"
-          size: 18
-          color: Theme.inkFaint                // matches the placeholder
-          opacity: HyprlandInstance.capsLock ? 1 : 0
-
-          Behavior on opacity {
-            FadeMotion {}
-          }
-        }
-
-        TextInput {
-          id: field
-
-          anchors.left: key.right
-          anchors.leftMargin: Theme.s2
-          anchors.right: capsIcon.left
-          anchors.rightMargin: Theme.s2
-          anchors.verticalCenter: parent.verticalCenter
-          enabled: root.phase === PolkitPrompt.Phase.Typing
-          clip: true
-          echoMode: (root.flow?.responseVisible ?? false) ? TextInput.Normal : TextInput.Password
-          passwordCharacter: "•"
-          color: Theme.inkPrimary
-          selectionColor: Theme.alpha(Theme.accent, 0.4)
-          font.family: Theme.fontBody
-          font.pixelSize: Theme.fsBody
-          onAccepted: root.confirm()
-          Keys.onEscapePressed: Polkit.cancel()
-          // Hyprland reports no Caps Lock changes, but while the prompt is up it gets every
-          // key, Caps Lock included, so it asks again on each release of it.
-          Keys.onReleased: event => {
-            if (event.key === Qt.Key_CapsLock)
-              HyprlandInstance.refreshCapsLock();
-          }
-
-          StyledText {
-            anchors.verticalCenter: parent.verticalCenter
-            color: Theme.inkFaint
-            text: root.placeholder()
-            visible: field.text === ""
-          }
-        }
+        placeholder: root.placeholder()
+        error: root.noteIsError
+        busy: root.phase === PolkitPrompt.Phase.Checking
+        showText: root.flow?.responseVisible ?? false
+        onAccepted: root.confirm()
+        onEscaped: Polkit.cancel()
       }
 
       StyledText {

@@ -1,0 +1,5 @@
+# The lock screen's password check (services/Lock.qml reads this file from here, not from
+# /etc/pam.d). It only checks the password: the system's login stack also runs pam_faillock,
+# which would lock the account for a while after a few typos at the lock screen. pam_unix
+# still waits about two seconds after each wrong password.
+auth required pam_unix.so
